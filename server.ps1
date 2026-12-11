@@ -178,6 +178,11 @@ function Name-Of($uid) {
   $r = Db-Rows "SELECT COALESCE((SELECT TOP 1 UserName FROM GBA01M00 WHERE UserId=@uid AND ISNULL(UserName,'')<>'' ORDER BY DocId DESC), (SELECT TOP 1 userName FROM GBA02M00 WHERE UserId=@uid AND ISNULL(userName,'')<>'' ORDER BY DocId DESC), '') nm" @{ '@uid' = $uid }
   return (S $r.Rows[0].nm)
 }
+# 직위(최근 결재선 기록)·부서(최근 기안 부서)·도장 파일 — 기안서 화면의 결재라인을 그룹웨어처럼 그리는 데 씀
+function Info-Of($uid) {
+  $r = Db-Rows "SELECT ISNULL((SELECT TOP 1 Position FROM GBA02M00 WHERE UserId=@uid AND ISNULL(Position,'')<>'' ORDER BY DocId DESC),'') pos, ISNULL((SELECT TOP 1 DraftDiv FROM GBA01M00 WHERE UserId=@uid AND ISNULL(DraftDiv,'')<>'' ORDER BY DocId DESC),'') dept, ISNULL((SELECT TOP 1 SignFileName FROM GBD03M00 WHERE UserId=@uid),'') sign" @{ '@uid' = $uid }
+  $x = $r.Rows[0]; return @{ position = [string](S $x.pos); dept = [string](S $x.dept); sign = [string](S $x.sign) }
+}
 
 # 내가 회사 그룹웨어 [결재라인설정]에 저장해 둔 결재라인 (GBC01M00 / GBC01M10, app_gbn 1 = 결재)
 function Api-Routes($q) {
@@ -201,7 +206,10 @@ function Api-Submit($body) {
   $appr = @($b['approvers'] | ForEach-Object { Check-Uid ([string]$_) } | Where-Object { $_ -ne $uid } | Select-Object -Unique)
   if (-not $appr.Count) { throw '결재자를 한 명 이상 넣어 주세요.' } ; if ($appr.Count -gt 10) { throw '결재자는 10명까지예요.' }
   # 값은 모두 [string] 으로 (PowerShell 감싸개가 붙으면 JSON 만들 때 오류)
-  $people = @(foreach ($a in $appr) { $n = [string](Name-Of $a); if (-not $n) { throw "$a : 그룹웨어 결재 기록에 없는 사번이에요." } ; @{ id = [string]$a; name = $n } })
+  $people = @(foreach ($a in $appr) { $n = [string](Name-Of $a); if (-not $n) { throw "$a : 그룹웨어 결재 기록에 없는 사번이에요." } ; $i = Info-Of $a; @{ id = [string]$a; name = $n; position = $i.position; sign = $i.sign } })
+  # 기안서 본문 (글자만, 5000자까지)
+  $text = [string]$b['body']; if ($text.Length -gt 5000) { $text = $text.Substring(0, 5000) }
+  $me = Info-Of $uid
   $ids = @($b['links'] | ForEach-Object { [string]$_ } | Select-Object -Unique)
   if ($ids.Count -gt 20) { throw '연결문서는 20건까지예요.' }
   # 중요: 상신하는 사람이 원래 볼 수 있는 문서만 연결 가능 (아무 번호나 넣어 남의 문서를 퍼뜨리는 것 막기)
@@ -211,7 +219,8 @@ function Api-Submit($body) {
     if (-not $r.Rows.Count) { throw "연결할 수 없는 문서가 있어요 ($id). 내가 볼 수 있는 결재 완료 문서만 연결돼요." }
     $x = $r.Rows[0]; @{ id = [string]$id; title = [string](S $x.Title); no = [string](S $x.Doc_num_gbn2); drafter = [string](S $x.UserName); done = [string](D $x.AppCompDate) }
   })
-  $doc = @{ id = 'T' + (Get-Date -Format 'yyyyMMddHHmmssfff'); title = [string]$title; drafter = [string]$uid; drafterName = [string](Name-Of $uid); approvers = [object[]]$people; links = [object[]]$links; created = (Get-Date -Format 'yyyy-MM-dd HH:mm') }
+  $doc = @{ id = 'T' + (Get-Date -Format 'yyyyMMddHHmmssfff'); title = [string]$title; drafter = [string]$uid; drafterName = [string](Name-Of $uid); approvers = [object[]]$people; links = [object[]]$links; created = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+    body = $text; dept = $me.dept; drafterPosition = $me.position; drafterSign = $me.sign }
   $all = @(Load-Store) + @($doc); Save-Store $all
   Log "테스트 상신: $uid → $($doc.id)  결재자 $($appr -join ',')  연결문서 $($ids -join ',')"
   return @{ ok = $true; doc = $doc }

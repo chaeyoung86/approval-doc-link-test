@@ -16,6 +16,17 @@
   table.form input { width: 100%; padding: 3px; border: 1px solid #bbb; }
   .editor { border: 1px solid #b8c4d6; }
   .editor .body { height: 160px; padding: 14px; color: #888; text-align: center; }
+  .editor .bodyin { display: block; width: 100%; height: 180px; box-sizing: border-box; border: 0; padding: 12px; font: 13px/1.6 inherit; font-family: inherit; resize: vertical; }
+  /* 기안서 보기: 본문 + 첨부(연결문서) 칸 */
+  .tbody { border: 1px solid #555; border-top: 0; padding: 14px 16px; min-height: 160px; white-space: pre-wrap; font-size: 14px; line-height: 1.7; }
+  .tatt { margin-top: 10px; border: 1px solid #b8c4d6; }
+  .tatt .hd { background: #e9eef5; padding: 5px 8px; font-weight: bold; border-bottom: 1px solid #b8c4d6; }
+  .tatt .row { display: flex; gap: 8px; padding: 5px 8px; border-bottom: 1px dotted #ccd; align-items: center; }
+  .tatt .row:last-child { border-bottom: 0; }
+  .tatt .tag { background: #2f4f80; color: #fff; font-size: 11px; padding: 1px 5px; border-radius: 2px; white-space: nowrap; }
+  .tatt .no { color: #666; white-space: nowrap; }
+  .tatt .who { margin-left: auto; color: #666; white-space: nowrap; font-size: 12px; }
+  #mLinks { z-index: 15; }
   .editor .body .logo { font-weight: bold; color: #1d3a6e; font-size: 16px; margin-top: 40px; }
   .tabs { display: flex; background: #eef1f6; border-top: 1px solid #b8c4d6; }
   .tabs span { padding: 3px 22px; border-right: 1px solid #c7cfdc; color: #444; }
@@ -112,7 +123,7 @@
     </td></tr>
   </table>
   <div class="editor">
-    <div class="body"><div class="logo">E &amp; T NATURE</div><div>(본문 편집기 자리 — 테스트에서는 비워 둠)</div></div>
+    <textarea id="docBody" class="bodyin" maxlength="5000" placeholder="기안서 본문을 쓰세요. (테스트라 글자만 들어가요)&#10;&#10;예) 1. 목적 : …&#10;    2. 내용 : … (자세한 내용은 연결문서 참고)"></textarea>
     <div class="tabs"><span class="on">디자인</span><span>HTML</span><span>미리보기</span><span>TEXT</span></div>
   </div>
 
@@ -184,10 +195,10 @@
 
 <!-- 테스트 문서 열기 -->
 <div class="modal" id="mTest">
-  <div class="box" style="width:760px">
+  <div class="box" style="width:880px">
     <h3><span id="tTitle">문서</span><span class="x" data-close="mTest">✕</span></h3>
-    <div class="in"><table class="meta" id="tMeta"></table><div id="tLinks"></div></div>
-    <div class="foot"><span style="color:#888">테스트 문서라 본문은 없어요.</span><button data-close="mTest">닫기</button></div>
+    <div class="in"><div id="tMeta"></div><div class="tbody" id="tBody"></div><div id="tLinks"></div></div>
+    <div class="foot"><span style="color:#666">연결문서 제목을 누르면 그 문서가 열려요.</span><button data-close="mTest">닫기</button></div>
   </div>
 </div>
 
@@ -331,7 +342,7 @@ function renderDoc(d, metaEl, frameEl) {
     </table></div>`;
   // 도장 그림을 못 받으면 '결재확인' 도장으로 대신
   metaEl.querySelectorAll('img.seal').forEach(img => { img.onerror = () => { img.outerHTML = img.dataset.fb; }; });
-  frameEl.srcdoc = d.body || '<p style="color:#888">본문이 없어요.</p>';
+  if (frameEl) frameEl.srcdoc = d.body || '<p style="color:#888">본문이 없어요.</p>';
 }
 async function viewDoc(id, via) {
   try {
@@ -344,13 +355,13 @@ async function viewDoc(id, via) {
 
 // 연결문서 팝업: 결재문서 보기와 같은 화면. 여러 건이면 위 탭으로 바꿔 봄
 let lDoc = null;
-function showLinks(t) {
+function showLinks(t, start) {
   lDoc = t;
   $('lInfo').innerHTML = `<b>${esc(t.drafterName)}</b> 님이 이 문서에 결재문서 <b>${t.links.length}건</b>을 연결했어요.`;
   $('lTabs').innerHTML = t.links.map((x, i) => `<button class="ltab" data-li="${i}" title="${esc(x.title)}">${i + 1}. ${esc(x.title)}</button>`).join('');
   $('lTabs').style.display = t.links.length > 1 ? '' : 'none';
   $('mLinks').classList.add('show');
-  openLinked(0);
+  openLinked(start || 0);
 }
 async function openLinked(i) {
   const x = lDoc.links[i]; $('lMsg').textContent = '불러오는 중...';
@@ -379,7 +390,6 @@ async function showAppr() {
 const linkTable = (list, via) => '<table class="grid"><thead><tr><th style="width:30px">#</th><th style="width:150px">문서번호</th><th>제목 (누르면 내용 보기)</th><th style="width:70px">기안자</th><th style="width:90px">완료일</th></tr></thead><tbody>'
   + list.map((x, i) => `<tr><td class="ctr">${i + 1}</td><td class="ctr">${esc(x.no)}</td><td><a class="doclink" data-view="${esc(x.id)}"${via ? ` data-via="${esc(via)}"` : ''}>${esc(x.title)}</a></td><td class="ctr">${esc(x.drafter)}</td><td class="ctr">${esc((x.done || '').slice(0, 10))}</td></tr>`).join('')
   + '</tbody></table>';
-document.addEventListener('click', e => { const a = e.target.closest('#tLinks [data-view]'); if (a) viewDoc(a.dataset.view, a.dataset.via); });
 
 // 상신: 팝업 없이 바로 올림 (테스트 파일에만 저장). 연결문서 팝업은 문서를 열 때만 뜸
 const say = (html, bad) => { $('submitMsg').innerHTML = `<span style="color:${bad ? '#c0392b' : '#1e4f9c'}">${html}</span>`; };
@@ -391,9 +401,9 @@ $('btnSubmit').onclick = async () => {
   say('올리는 중...');
   try {
     const r = await fetch('/api/submit', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Test': '1' },
-      body: JSON.stringify({ uid, title: $('title').value, approvers: apprPeople.map(p => p.id), links: items.filter(x => x.kind === 'doc').map(x => x.id) }) });
+      body: JSON.stringify({ uid, title: $('title').value, body: $('docBody').value, approvers: apprPeople.map(p => p.id), links: items.filter(x => x.kind === 'doc').map(x => x.id) }) });
     const j = await r.json(); if (j.error) throw new Error(j.error);
-    items.length = 0; draw();
+    items.length = 0; draw(); $('docBody').value = '';
     say(`<b>상신했어요 (테스트).</b> 연결문서 ${j.doc.links.length}건 · 결재자 입장에서 보려면 위 사번을 <b>${esc(j.doc.approvers[0].id)}</b>(${esc(j.doc.approvers[0].name)})로 바꾸고 [적용] → [내 테스트 문서함] → 문서 제목 클릭`);
   } catch (err) { say(esc(err.message), true); }
 };
@@ -413,18 +423,27 @@ $('btnClear').onclick = async () => {
   const r = await fetch('/api/clear', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Test': '1' }, body: JSON.stringify({ uid }) });
   const j = await r.json(); alert(j.error || `${j.removed}건 지웠어요.`); $('btnInbox').click();
 };
-// 문서를 열면 연결문서 팝업이 자동으로 뜸
+// 내가 올린 기안서 열기: 그룹웨어 결재문서 화면처럼 (결재라인·제목·본문) + 맨 아래 첨부 칸에 연결문서 목록.
+// 연결문서는 제목을 눌렀을 때만 팝업으로 열림
+let tDoc = null;
 async function openTest(id) {
   try {
-    const t = await api('/api/testdoc', { id });
-    $('tTitle').textContent = t.title;
-    $('tMeta').innerHTML = `<tr><th>기안자</th><td>${esc(t.drafterName)}</td><th>상신일</th><td>${esc(t.created)}</td></tr>
-      <tr><th>결재선</th><td colspan="3">${t.approvers.map(p => esc(p.name)).join(' → ')}</td></tr>`;
-    $('tLinks').innerHTML = t.links.length ? `<p style="margin:10px 0 6px"><b>연결문서 ${t.links.length}건</b></p>` + linkTable(t.links, t.id) : '<p>연결문서 없음</p>';
+    const t = tDoc = await api('/api/testdoc', { id });
+    $('tTitle').textContent = '문서 보기 — ' + t.title;
+    // 기안자는 상신하면서 결재한 것으로(도장), 결재자는 아직 결재 전이라 도장 칸이 비어 있음
+    const d = { type: '기안서', no: '(테스트 문서)', createdFull: t.created, dept: t.dept || '', drafter: t.drafterName, keep: '-', security: '일반', recep: '', refer: '', title: t.title,
+      lines: [{ gbn: '3', status: '1', name: t.drafterName, position: t.drafterPosition || '', date: t.created, sign: t.drafterSign || '' }]
+        .concat(t.approvers.map(p => ({ gbn: '1', status: '0', name: p.name, position: p.position || '', date: '', sign: p.sign || '' }))) };
+    renderDoc(d, $('tMeta'), null);
+    $('tBody').textContent = t.body || '(본문 없음)';
+    $('tLinks').innerHTML = `<div class="tatt"><div class="hd">첨부 · 연결 결재문서 ${t.links.length}건</div>`
+      + (t.links.length ? t.links.map((x, i) => `<div class="row"><span class="tag">결재문서</span><span class="no">${esc(x.no)}</span>`
+          + `<a class="doclink" data-li="${i}">${esc(x.title)}</a><span class="who">${esc(x.drafter)} · 완료 ${esc((x.done || '').slice(0, 10))}</span></div>`).join('')
+        : '<div class="row" style="color:#888">연결문서 없음</div>') + '</div>';
     $('mTest').classList.add('show');
-    if (t.links.length) showLinks(t);
   } catch (err) { alert(err.message); }
 }
+$('tLinks').onclick = e => { const a = e.target.closest('[data-li]'); if (a) showLinks(tDoc, +a.dataset.li); };
 
 // 테스트 사용자
 async function setUser() {
