@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>[테스트] 기안용지 - 결재문서 연결</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 12px "맑은 고딕", "Malgun Gothic", sans-serif; color: #222; background: #f3f3f3; }
+  .testbar { background: #fff7d6; border-bottom: 1px solid #e6d58a; padding: 8px 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .testbar b { color: #8a6d00; }
+  .testbar input { width: 100px; padding: 3px 5px; border: 1px solid #bbb; }
+  .wrap { width: 800px; margin: 16px auto; background: #fff; border: 1px solid #bbb; padding: 10px; }
+  table.form { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+  table.form th, table.form td { border: 1px solid #b8c4d6; padding: 5px 8px; }
+  table.form th { background: #e4ebf5; width: 90px; font-weight: normal; }
+  table.form input { width: 100%; padding: 3px; border: 1px solid #bbb; }
+  .editor { border: 1px solid #b8c4d6; }
+  .editor .body { height: 160px; padding: 14px; color: #888; text-align: center; }
+  .editor .body .logo { font-weight: bold; color: #1d3a6e; font-size: 16px; margin-top: 40px; }
+  .tabs { display: flex; background: #eef1f6; border-top: 1px solid #b8c4d6; }
+  .tabs span { padding: 3px 22px; border-right: 1px solid #c7cfdc; color: #444; }
+  .tabs span.on { background: #fff; }
+  /* 첨부 상자 (회사 그룹웨어 모양 흉내) */
+  .attach { border: 1px solid #b8c4d6; margin-top: 6px; }
+  .attach table { width: 100%; border-collapse: collapse; }
+  .attach thead th { background: #dfe6f0; font-weight: normal; padding: 5px 8px; border-bottom: 1px solid #b8c4d6; text-align: left; }
+  .attach thead th.c { width: 30px; text-align: center; }
+  .attach thead th.s { width: 150px; text-align: center; border-left: 1px solid #b8c4d6; }
+  .attach .list { height: 120px; overflow-y: auto; }
+  .attach .list td { padding: 4px 8px; border-bottom: 1px solid #eef1f6; }
+  .attach .list td.c { width: 30px; text-align: center; }
+  .attach .list td.s { width: 150px; text-align: right; color: #555; }
+  .attach .empty { text-align: center; padding-top: 32px; color: #333; }
+  .attach .empty em { color: #1e5bb5; font-style: normal; }
+  .tag { display: inline-block; font-size: 11px; padding: 0 5px; border-radius: 3px; margin-right: 5px; }
+  .tag.doc { background: #e7f0ff; color: #1e5bb5; border: 1px solid #a9c4ee; }
+  .tag.file { background: #f1f1f1; color: #555; border: 1px solid #ccc; }
+  a.doclink { color: #1e5bb5; cursor: pointer; text-decoration: underline; }
+  .attach .info { background: #f4f6f9; border-top: 1px solid #b8c4d6; padding: 5px 10px; display: flex; justify-content: space-between; color: #444; }
+  .attach .info b { color: #c0392b; }
+  .attach .btns { background: #e4ebf5; border-top: 1px solid #b8c4d6; padding: 5px 8px; display: flex; gap: 4px; }
+  button { font: inherit; padding: 3px 12px; border: 1px solid #aaa; border-radius: 3px; background: linear-gradient(#fff, #e8e8e8); cursor: pointer; }
+  button:hover { background: linear-gradient(#fff, #dde6f3); }
+  button.new { border-color: #3d73c4; color: #1e4f9c; font-weight: bold; background: linear-gradient(#fff, #e3edfc); }
+  button.big { padding: 5px 18px; font-size: 13px; }
+  .bottom { text-align: center; margin-top: 10px; display: flex; gap: 4px; justify-content: center; }
+  /* 팝업 */
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; align-items: center; justify-content: center; z-index: 10; }
+  .modal.show { display: flex; }
+  .box { background: #fff; border: 1px solid #777; width: 880px; max-height: 92vh; display: flex; flex-direction: column; box-shadow: 0 4px 18px rgba(0,0,0,.3); }
+  .box h3 { margin: 0; padding: 8px 12px; background: #2f4f80; color: #fff; font-size: 13px; display: flex; justify-content: space-between; }
+  .box h3 .x { cursor: pointer; }
+  .box .in { padding: 10px 12px; overflow: auto; }
+  .search { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; background: #f4f6f9; border: 1px solid #d5dce6; padding: 7px; margin-bottom: 8px; }
+  .search input, .search select { padding: 3px; border: 1px solid #bbb; font: inherit; }
+  table.grid { width: 100%; border-collapse: collapse; }
+  table.grid th { background: #dfe6f0; font-weight: normal; padding: 5px; border: 1px solid #c3cddb; }
+  table.grid td { padding: 4px 5px; border: 1px solid #e0e5ec; }
+  table.grid tr:hover td { background: #f6f9ff; }
+  table.grid td.ctr { text-align: center; white-space: nowrap; }
+  table.grid tr.linked td { color: #999; }
+  .pager { text-align: center; margin-top: 8px; display: flex; gap: 6px; justify-content: center; align-items: center; }
+  .foot { padding: 8px 12px; border-top: 1px solid #ddd; display: flex; justify-content: space-between; align-items: center; }
+  .msg { color: #c0392b; }
+  .meta { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+  .meta th, .meta td { border: 1px solid #c3cddb; padding: 4px 8px; }
+  .meta th { background: #eef2f8; font-weight: normal; width: 80px; }
+  iframe.doc { width: 100%; height: 60vh; border: 1px solid #c3cddb; background: #fff; }
+  #mView { z-index: 20; }
+  pre.out { background: #f6f6f6; border: 1px solid #ddd; padding: 8px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+
+<div class="testbar">
+  <b>테스트 화면</b> — 회사 그룹웨어가 아니에요. 조회만 하고, 상신해도 저장되지 않아요.
+  <span style="margin-left:auto">테스트 사용자 사번</span>
+  <input id="uid" value="S2506001" maxlength="20">
+  <button id="btnUid">적용</button>
+  <span id="uname"></span>
+  <button id="btnInbox" class="new">내 테스트 문서함</button>
+</div>
+
+<div class="wrap">
+  <table class="form">
+    <tr><th>제목</th><td><input id="title" value="(테스트) 결재문서 연결 기능 시험"></td></tr>
+    <tr><th>결재선</th><td>
+      <select id="route" style="padding:3px;max-width:260px"><option value="">내 결재라인 불러오기</option></select>
+      <input id="appr" placeholder="결재자 사번, 쉼표로 (예: S0000001,S0000002)" style="width:300px">
+      <div id="apprNames" style="margin-top:4px;color:#1e4f9c"></div>
+    </td></tr>
+  </table>
+  <div class="editor">
+    <div class="body"><div class="logo">E &amp; T NATURE</div><div>(본문 편집기 자리 — 테스트에서는 비워 둠)</div></div>
+    <div class="tabs"><span class="on">디자인</span><span>HTML</span><span>미리보기</span><span>TEXT</span></div>
+  </div>
+
+  <div class="attach">
+    <table><thead><tr><th class="c"><input type="checkbox" id="chkAll"></th><th>파일 이름 / 연결 결재문서</th><th class="s">파일 크기 / 문서번호</th></tr></thead></table>
+    <div class="list" id="list"></div>
+    <div class="info"><span>용량 무제한</span><span id="sum"></span></div>
+    <div class="btns">
+      <button id="btnFile">파일추가</button>
+      <button id="btnDel">항목제거</button>
+      <button id="btnDelAll">전체 항목제거</button>
+      <button id="btnLink" class="new">결재문서 연결</button>
+      <input type="file" id="fileIn" multiple style="display:none">
+    </div>
+  </div>
+
+  <div class="bottom">
+    <button class="big" id="btnSubmit">상신</button><button class="big" disabled>미리보기</button><button class="big" disabled>임시저장</button>
+  </div>
+</div>
+
+<!-- 결재문서 찾기 팝업 -->
+<div class="modal" id="mSearch">
+  <div class="box">
+    <h3><span>결재문서 연결 — 결재가 끝난 문서 찾기</span><span class="x" data-close="mSearch">✕</span></h3>
+    <div class="in">
+      <div class="search">
+        완료일 <input type="date" id="sFrom"> ~ <input type="date" id="sTo">
+        종류 <select id="sType"><option value="">전체</option></select>
+        <label><input type="checkbox" id="sMine"> 내가 기안한 것만</label>
+        <input id="sQ" placeholder="제목 · 문서번호 · 기안자" style="width:170px">
+        <button id="btnSearch">검색</button>
+      </div>
+      <div style="color:#666;margin-bottom:6px">내가 기안했거나, 결재선에 있었거나, 수신·참조로 받은 <b>결재 완료</b> 문서만 보여요.</div>
+      <table class="grid">
+        <thead><tr><th style="width:30px"><input type="checkbox" id="sChkAll"></th><th style="width:150px">문서번호</th><th style="width:95px">종류</th><th>제목</th><th style="width:70px">기안자</th><th style="width:120px">완료일</th><th style="width:50px">내용</th></tr></thead>
+        <tbody id="sRows"></tbody>
+      </table>
+      <div class="pager" id="sPager"></div>
+    </div>
+    <div class="foot"><span class="msg" id="sMsg"></span><span><button class="new" id="btnPick">선택한 문서 연결</button> <button data-close="mSearch">닫기</button></span></div>
+  </div>
+</div>
+
+<!-- 문서 내용 보기 팝업 -->
+<div class="modal" id="mView">
+  <div class="box">
+    <h3><span id="vTitle">문서 보기</span><span class="x" data-close="mView">✕</span></h3>
+    <div class="in">
+      <table class="meta" id="vMeta"></table>
+      <iframe class="doc" id="vFrame" sandbox=""></iframe>
+    </div>
+    <div class="foot"><span></span><button data-close="mView">닫기</button></div>
+  </div>
+</div>
+
+<!-- 상신 전 확인: 연결문서 팝업 -->
+<div class="modal" id="mSubmit">
+  <div class="box" style="width:720px">
+    <h3><span>상신 확인 — 이 문서와 함께 올라가는 연결문서</span><span class="x" data-close="mSubmit">✕</span></h3>
+    <div class="in" id="subOut"></div>
+    <div class="foot"><span class="msg" id="subMsg"></span><span><button class="new" id="btnSubmitGo">이대로 상신</button> <button data-close="mSubmit" id="btnSubmitX">취소</button></span></div>
+  </div>
+</div>
+
+<!-- 내 테스트 문서함 -->
+<div class="modal" id="mInbox">
+  <div class="box" style="width:760px">
+    <h3><span>내 테스트 문서함 (내가 기안했거나 결재자인 테스트 상신 문서)</span><span class="x" data-close="mInbox">✕</span></h3>
+    <div class="in">
+      <table class="grid"><thead><tr><th style="width:60px">구분</th><th>제목</th><th style="width:80px">기안자</th><th style="width:130px">상신일</th><th style="width:70px">연결문서</th></tr></thead><tbody id="iRows"></tbody></table>
+    </div>
+    <div class="foot"><button id="btnClear">내가 올린 테스트 문서 모두 지우기</button><button data-close="mInbox">닫기</button></div>
+  </div>
+</div>
+
+<!-- 테스트 문서 열기 -->
+<div class="modal" id="mTest">
+  <div class="box" style="width:760px">
+    <h3><span id="tTitle">문서</span><span class="x" data-close="mTest">✕</span></h3>
+    <div class="in"><table class="meta" id="tMeta"></table><div id="tLinks"></div></div>
+    <div class="foot"><span style="color:#888">테스트 문서라 본문은 없어요.</span><button data-close="mTest">닫기</button></div>
+  </div>
+</div>
+
+<!-- 결재자가 문서를 열면 자동으로 뜨는 연결문서 팝업 -->
+<div class="modal" id="mLinks">
+  <div class="box" style="width:700px">
+    <h3><span>📎 이 문서에 연결된 결재문서</span><span class="x" data-close="mLinks">✕</span></h3>
+    <div class="in" id="lOut"></div>
+    <div class="foot"><span style="color:#666">제목을 누르면 내용을 볼 수 있어요.</span><button data-close="mLinks">확인</button></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const items = [];   // 첨부 목록: {kind:'file', name, size} 또는 {kind:'doc', id, no, title, drafter, done}
+let uid = '', sPage = 1, sRows = [];
+
+async function api(path, params) {
+  const u = new URL(path, location.origin);
+  Object.entries(Object.assign({ uid }, params || {})).forEach(([k, v]) => { if (v !== '' && v != null) u.searchParams.set(k, v); });
+  const r = await fetch(u); const j = await r.json();
+  if (j.error) throw new Error(j.error);
+  return j;
+}
+const kb = n => n < 1024 ? n + ' byte' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+
+function draw() {
+  const L = $('list');
+  if (!items.length) {
+    L.innerHTML = '<div class="empty">이곳을 <em>더블클릭</em> 또는 <em>파일을 드래그</em> 하세요.<br><br>결재가 끝난 문서는 아래 <b>[결재문서 연결]</b> 버튼으로 붙여요.</div>';
+  } else {
+    L.innerHTML = '<table>' + items.map((it, i) => it.kind === 'doc'
+      ? `<tr><td class="c"><input type="checkbox" data-i="${i}"></td><td><span class="tag doc">결재문서</span><a class="doclink" data-view="${esc(it.id)}">${esc(it.title)}</a> <span style="color:#888">(${esc(it.drafter)}, ${esc(it.done.slice(0, 10))} 완료)</span></td><td class="s">${esc(it.no)}</td></tr>`
+      : `<tr><td class="c"><input type="checkbox" data-i="${i}"></td><td><span class="tag file">파일</span>${esc(it.name)}</td><td class="s">${kb(it.size)}</td></tr>`).join('') + '</table>';
+  }
+  const f = items.filter(x => x.kind === 'file'), d = items.filter(x => x.kind === 'doc');
+  $('sum').innerHTML = `<b>${f.length}</b> 개, <b>${kb(f.reduce((a, b) => a + b.size, 0))}</b> 추가됨 · 결재문서 <b>${d.length}</b> 건 연결됨`;
+  $('chkAll').checked = false;
+}
+
+// 파일추가 (테스트: 목록에만 보여 줌, 올리지 않음)
+$('btnFile').onclick = () => $('fileIn').click();
+$('list').ondblclick = e => { if (!e.target.closest('a,input')) $('fileIn').click(); };
+$('fileIn').onchange = e => { [...e.target.files].forEach(f => items.push({ kind: 'file', name: f.name, size: f.size })); e.target.value = ''; draw(); };
+$('list').ondragover = e => e.preventDefault();
+$('list').ondrop = e => { e.preventDefault(); [...e.dataTransfer.files].forEach(f => items.push({ kind: 'file', name: f.name, size: f.size })); draw(); };
+$('btnDel').onclick = () => {
+  const del = [...$('list').querySelectorAll('input[data-i]:checked')].map(c => +c.dataset.i);
+  if (!del.length) return alert('지울 항목을 체크하세요.');
+  del.sort((a, b) => b - a).forEach(i => items.splice(i, 1)); draw();
+};
+$('btnDelAll').onclick = () => { if (items.length && confirm('전체 항목을 지울까요?')) { items.length = 0; draw(); } };
+$('chkAll').onchange = e => $('list').querySelectorAll('input[data-i]').forEach(c => c.checked = e.target.checked);
+$('list').onclick = e => { const a = e.target.closest('[data-view]'); if (a) viewDoc(a.dataset.view); };
+
+// 팝업 열고 닫기
+document.addEventListener('click', e => { const c = e.target.closest('[data-close]'); if (c) $(c.dataset.close).classList.remove('show'); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { const m = [...document.querySelectorAll('.modal.show')].pop(); if (m) m.classList.remove('show'); } });
+
+// 결재문서 찾기
+$('btnLink').onclick = () => { $('mSearch').classList.add('show'); search(1); };
+$('btnSearch').onclick = () => search(1);
+$('sType').onchange = () => search(1);
+$('sQ').onkeydown = e => { if (e.key === 'Enter') search(1); };
+$('sChkAll').onchange = e => $('sRows').querySelectorAll('input[data-k]:not(:disabled)').forEach(c => c.checked = e.target.checked);
+async function search(page) {
+  sPage = page; $('sMsg').textContent = '찾는 중...'; $('sChkAll').checked = false;
+  try {
+    const j = await api('/api/docs', { page, from: $('sFrom').value, to: $('sTo').value, type: $('sType').value, q: $('sQ').value.trim(), mine: $('sMine').checked ? 1 : '' });
+    sRows = j.rows;
+    const linked = new Set(items.filter(x => x.kind === 'doc').map(x => x.id));
+    $('sRows').innerHTML = j.rows.length ? j.rows.map((r, k) => `<tr class="${linked.has(r.id) ? 'linked' : ''}">
+        <td class="ctr"><input type="checkbox" data-k="${k}" ${linked.has(r.id) ? 'disabled title="이미 연결됨"' : ''}></td>
+        <td class="ctr">${esc(r.no)}</td><td class="ctr">${esc(r.type)}</td><td>${esc(r.title)}${linked.has(r.id) ? ' <span style="color:#1e5bb5">(연결됨)</span>' : ''}</td>
+        <td class="ctr">${esc(r.drafter)}</td><td class="ctr">${esc(r.done)}</td><td class="ctr"><a class="doclink" data-view="${esc(r.id)}">보기</a></td></tr>`).join('')
+      : '<tr><td colspan="7" class="ctr" style="padding:20px">찾는 문서가 없어요.</td></tr>';
+    const last = Math.max(1, Math.ceil(j.total / j.size));
+    $('sPager').innerHTML = `<button ${page <= 1 ? 'disabled' : ''} data-p="${page - 1}">◀ 이전</button> ${page} / ${last} 쪽 (모두 ${j.total.toLocaleString()}건) <button ${page >= last ? 'disabled' : ''} data-p="${page + 1}">다음 ▶</button>`;
+    $('sMsg').textContent = '';
+  } catch (err) { $('sMsg').textContent = err.message; }
+}
+$('sPager').onclick = e => { const b = e.target.closest('[data-p]'); if (b && !b.disabled) search(+b.dataset.p); };
+$('sRows').onclick = e => { const a = e.target.closest('[data-view]'); if (a) viewDoc(a.dataset.view); };
+$('btnPick').onclick = () => {
+  const pick = [...$('sRows').querySelectorAll('input[data-k]:checked')].map(c => sRows[+c.dataset.k]);
+  if (!pick.length) { $('sMsg').textContent = '연결할 문서를 체크하세요.'; return; }
+  pick.forEach(r => { if (!items.some(x => x.kind === 'doc' && x.id === r.id)) items.push({ kind: 'doc', id: r.id, no: r.no, title: r.title, drafter: r.drafter, done: r.done }); });
+  draw(); $('mSearch').classList.remove('show');
+};
+
+// 문서 내용 보기 (본문은 스크립트가 못 돌게 막은 칸에 보여 줌)
+async function viewDoc(id, via) {
+  try {
+    const d = await api('/api/doc', { id, via });
+    $('vTitle').textContent = '문서 보기 — ' + d.title;
+    const st = { '1': '결재', '2': '반려', '': '' };
+    $('vMeta').innerHTML = `<tr><th>문서번호</th><td>${esc(d.no)}</td><th>종류</th><td>${esc(d.type)}</td></tr>
+      <tr><th>기안자</th><td>${esc(d.drafter)} ${esc(d.position)}</td><th>기안일 / 완료일</th><td>${esc(d.created)} / ${esc(d.done)}</td></tr>
+      <tr><th>결재선</th><td colspan="3">${d.lines.map(l => `${esc(l.name)}${l.position ? ' ' + esc(l.position) : ''}${l.date ? ' <span style="color:#888">(' + esc(l.date.slice(5)) + ')</span>' : ''}`).join(' → ') || '-'}</td></tr>`;
+    $('vFrame').srcdoc = d.body || '<p style="color:#888">본문이 없어요.</p>';
+    $('mView').classList.add('show');
+  } catch (err) { alert(err.message); }
+}
+
+// 결재선 (내 결재라인 불러오기 또는 사번 직접 넣기)
+let routes = [], apprPeople = [];
+const apprIds = () => [...new Set($('appr').value.toUpperCase().split(/[\s,]+/).filter(Boolean))];
+$('route').onchange = () => {
+  const r = routes.find(x => x.id === $('route').value); if (!r) return;
+  $('appr').value = r.people.map(p => p.id).filter(id => id !== uid).join(','); showAppr();
+};
+$('appr').onchange = showAppr;
+async function showAppr() {
+  const ids = apprIds(); apprPeople = [];
+  for (const id of ids) {
+    try { const j = await api('/api/name', { who: id }); apprPeople.push({ id, name: j.name }); } catch (e) { apprPeople.push({ id, name: '' }); }
+  }
+  $('apprNames').innerHTML = apprPeople.length ? '결재 순서: ' + apprPeople.map(p => p.name ? esc(p.name) : `<span class="msg">${esc(p.id)}(없는 사번)</span>`).join(' → ') : '';
+}
+const linkTable = (list, via) => '<table class="grid"><thead><tr><th style="width:30px">#</th><th style="width:150px">문서번호</th><th>제목 (누르면 내용 보기)</th><th style="width:70px">기안자</th><th style="width:90px">완료일</th></tr></thead><tbody>'
+  + list.map((x, i) => `<tr><td class="ctr">${i + 1}</td><td class="ctr">${esc(x.no)}</td><td><a class="doclink" data-view="${esc(x.id)}"${via ? ` data-via="${esc(via)}"` : ''}>${esc(x.title)}</a></td><td class="ctr">${esc(x.drafter)}</td><td class="ctr">${esc((x.done || '').slice(0, 10))}</td></tr>`).join('')
+  + '</tbody></table>';
+document.addEventListener('click', e => { const a = e.target.closest('#subOut [data-view], #lOut [data-view], #tLinks [data-view]'); if (a) viewDoc(a.dataset.view, a.dataset.via); });
+
+// 상신: 먼저 연결문서가 무엇인지 팝업으로 보여 주고, [이대로 상신]을 누르면 올림 (테스트 파일에만 저장)
+$('btnSubmit').onclick = async () => {
+  await showAppr();
+  if (!$('title').value.trim()) return alert('제목을 넣어 주세요.');
+  if (!apprPeople.length) return alert('결재선에 결재자를 넣어 주세요.');
+  if (apprPeople.some(p => !p.name)) return alert('결재선에 없는 사번이 있어요.');
+  const d = items.filter(x => x.kind === 'doc'), f = items.filter(x => x.kind === 'file');
+  $('subOut').innerHTML = `<table class="meta"><tr><th>제목</th><td>${esc($('title').value)}</td></tr>
+      <tr><th>결재선</th><td>${apprPeople.map(p => esc(p.name)).join(' → ')}</td></tr>
+      <tr><th>첨부파일</th><td>${f.length}개 <span style="color:#888">(테스트라 파일은 올리지 않음)</span></td></tr></table>
+    ${d.length ? `<p style="margin:10px 0 6px"><b>연결문서 ${d.length}건</b> — 결재자들도 이 문서들을 열어 볼 수 있게 돼요.</p>` + linkTable(d)
+      : '<p style="margin:10px 0" class="msg">연결된 결재문서가 없어요. 이대로 올릴까요?</p>'}`;
+  $('subMsg').textContent = ''; $('btnSubmitGo').style.display = ''; $('btnSubmitX').textContent = '취소'; $('mSubmit').classList.add('show');
+};
+$('btnSubmitGo').onclick = async () => {
+  $('subMsg').textContent = '올리는 중...';
+  try {
+    const r = await fetch('/api/submit', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Test': '1' },
+      body: JSON.stringify({ uid, title: $('title').value, approvers: apprPeople.map(p => p.id), links: items.filter(x => x.kind === 'doc').map(x => x.id) }) });
+    const j = await r.json(); if (j.error) throw new Error(j.error);
+    items.length = 0; draw();
+    $('subOut').innerHTML = `<p style="font-size:14px"><b>상신했어요 (테스트).</b> 연결문서 ${j.doc.links.length}건이 함께 올라갔어요.</p>
+      <p>결재자 입장에서 보려면: 위 노란 줄 사번 칸에 결재자 사번 <b>${esc(j.doc.approvers[0].id)}</b> (${esc(j.doc.approvers[0].name)})을 넣고 [적용] → [내 테스트 문서함] → 문서 제목 클릭</p>`;
+    $('subMsg').textContent = ''; $('btnSubmitGo').style.display = 'none'; $('btnSubmitX').textContent = '닫기';
+  } catch (err) { $('subMsg').textContent = err.message; }
+};
+
+// 내 테스트 문서함
+$('btnInbox').onclick = async () => {
+  try {
+    const j = await api('/api/inbox');
+    $('iRows').innerHTML = j.rows.length ? j.rows.map(r => `<tr><td class="ctr">${esc(r.role)}</td><td><a class="doclink" data-test="${esc(r.id)}">${esc(r.title)}</a></td><td class="ctr">${esc(r.drafterName)}</td><td class="ctr">${esc(r.created)}</td><td class="ctr">${r.links}건</td></tr>`).join('')
+      : '<tr><td colspan="5" class="ctr" style="padding:20px">테스트 문서가 없어요.</td></tr>';
+    $('mInbox').classList.add('show');
+  } catch (err) { alert(err.message); }
+};
+$('iRows').onclick = e => { const a = e.target.closest('[data-test]'); if (a) openTest(a.dataset.test); };
+$('btnClear').onclick = async () => {
+  if (!confirm('내가 올린 테스트 문서를 모두 지울까요? (그룹웨어와는 관계없는 테스트 파일만 지워요)')) return;
+  const r = await fetch('/api/clear', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Test': '1' }, body: JSON.stringify({ uid }) });
+  const j = await r.json(); alert(j.error || `${j.removed}건 지웠어요.`); $('btnInbox').click();
+};
+// 문서를 열면 연결문서 팝업이 자동으로 뜸
+async function openTest(id) {
+  try {
+    const t = await api('/api/testdoc', { id });
+    $('tTitle').textContent = t.title;
+    $('tMeta').innerHTML = `<tr><th>기안자</th><td>${esc(t.drafterName)}</td><th>상신일</th><td>${esc(t.created)}</td></tr>
+      <tr><th>결재선</th><td colspan="3">${t.approvers.map(p => esc(p.name)).join(' → ')}</td></tr>`;
+    $('tLinks').innerHTML = t.links.length ? `<p style="margin:10px 0 6px"><b>연결문서 ${t.links.length}건</b></p>` + linkTable(t.links, t.id) : '<p>연결문서 없음</p>';
+    $('mTest').classList.add('show');
+    if (t.links.length) { $('lOut').innerHTML = `<p style="margin:0 0 8px"><b>${esc(t.drafterName)}</b> 님이 이 문서에 결재문서 <b>${t.links.length}건</b>을 연결했어요.</p>` + linkTable(t.links, t.id); $('mLinks').classList.add('show'); }
+  } catch (err) { alert(err.message); }
+}
+
+// 테스트 사용자
+async function setUser() {
+  uid = $('uid').value.trim().toUpperCase(); $('uname').textContent = '확인 중...';
+  try {
+    const j = await api('/api/me');
+    uid = j.uid; $('uname').textContent = j.name ? j.name + ' 님으로 시험 중' : '(그룹웨어 결재 기록에 없는 사번)';
+    // 종류 = 실제 양식 이름, 내 문서가 많은 순서 (서버가 정렬해서 줌)
+    const all = j.types.reduce((a, t) => a + t.count, 0);
+    $('sType').innerHTML = `<option value="">전체 (${all.toLocaleString()})</option>` + j.types.map(t => `<option value="${esc(t.id)}">${esc(t.name)} (${t.count.toLocaleString()})</option>`).join('');
+    items.splice(0, items.length, ...items.filter(x => x.kind === 'file')); draw();
+    const rj = await api('/api/routes'); routes = rj.routes;
+    $('route').innerHTML = `<option value="">내 결재라인 불러오기 (${routes.length}개)</option>` + routes.map(r => `<option value="${esc(r.id)}">${esc(r.name)} — ${r.people.map(p => esc(p.name || p.id)).join('→')}</option>`).join('');
+    $('appr').value = ''; showAppr();
+  } catch (err) { $('uname').textContent = err.message; }
+}
+$('btnUid').onclick = setUser;
+$('uid').onkeydown = e => { if (e.key === 'Enter') setUser(); };
+(() => { const t = new Date(), f = new Date(t); f.setFullYear(t.getFullYear() - 1); const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); $('sFrom').value = ymd(f); $('sTo').value = ymd(t); })();
+draw(); setUser();
+</script>
+</body>
+</html>
