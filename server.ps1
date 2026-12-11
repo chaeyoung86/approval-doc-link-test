@@ -119,14 +119,34 @@ function Api-Doc($q) {
   $via = S $q['via']; $byLink = $false
   if ($via) { $t = Find-TestDoc $via; if ($t -and (Is-Party $t $uid) -and (@($t.links | ForEach-Object { $_.id }) -contains $id)) { $byLink = $true } }
   $cond = $(if ($byLink) { "a.DocStatus = 'F'" } else { $Visible })
-  $d = Db-Rows "SELECT a.DocId, a.Title, a.Doc_num_gbn2, a.UserName, a.Position, a.CreateDate, a.AppCompDate, a.FormId, CAST(a.Text AS varchar(max)) body FROM GBA01M00 a WHERE a.DocId=@id AND $cond" $p
+  # 그룹웨어 원본 결재문서 화면의 항목: 문서번호·기안일자·기안부서·기안자·보존기간(GBD01M00)·보안등급·결재라인·협조라인·수신/참조·제목
+  $d = Db-Rows "SELECT a.DocId, a.Title, a.Doc_num_gbn2, a.UserName, a.Position, a.CreateDate, a.AppCompDate, a.FormId, a.DraftDiv, a.SecurityLevel, a.RecepList, a.ReferList, v.ValidName, CAST(a.Text AS varchar(max)) body FROM GBA01M00 a LEFT JOIN GBD01M00 v ON v.ValidId=a.ValidId WHERE a.DocId=@id AND $cond" $p
   if (-not $d.Rows.Count) { return @{ error = '이 문서를 볼 수 없어요. (결재가 끝나지 않았거나, 내가 기안·결재·수신·참조한 문서가 아님)' } }
   if ($byLink) { Log "연결문서로 보기: $uid → $id (테스트문서 $via)" }
   $r = $d.Rows[0]
-  $lines = Db-Rows "SELECT AppSeqNo, userName, Position, UpAppDate, UpAppStatus, app_gbn FROM GBA02M00 WHERE DocId=@id ORDER BY AppSeqNo" @{ '@id' = [decimal]$id }
+  # 결재선 + 도장 파일 이름(GBD03M00). app_gbn: 3 기안, 1 결재, 9 합의(협조), 4·8 처리부서. UpAppStatus 1 = 결재함, RejAppStatus 1 = 반려
+  $lines = Db-Rows "SELECT b.AppSeqNo, b.userName, b.Position, b.UpAppDate, b.UpAppStatus, b.RejAppStatus, b.RejectDate, b.app_gbn, ISNULL(s.SignFileName,'') sign FROM GBA02M00 b LEFT JOIN GBD03M00 s ON s.UserId=b.UserId WHERE b.DocId=@id ORDER BY b.AppSeqNo" @{ '@id' = [decimal]$id }
+  # 수신/참조: 'U:사번:이름,G:부서코드:부서이름' → 이름만
+  $who = { param($v) @((S $v) -split ',' | ForEach-Object { $x = $_.Split(':'); if ($x.Count -ge 3) { $x[2].Trim() } } | Where-Object { $_ }) -join ', ' }
+  $sec = S $r.SecurityLevel; $secName = $(if ($sec -eq 'Z' -or -not $sec) { '일반' } else { $sec })
   Log "문서 보기: $uid → $id"
-  return @{ id = $id; title = S $r.Title; no = S $r.Doc_num_gbn2; type = [string](Form-Name $r.FormId); drafter = S $r.UserName; position = S $r.Position; created = D $r.CreateDate; done = D $r.AppCompDate; body = S $r.body
-    lines = @($lines.Rows | ForEach-Object { @{ seq = [int]$_.AppSeqNo; name = S $_.userName; position = S $_.Position; date = D $_.UpAppDate; status = S $_.UpAppStatus; gbn = S $_.app_gbn } }) }
+  return @{ id = $id; title = S $r.Title; no = S $r.Doc_num_gbn2; type = [string](Form-Name $r.FormId); drafter = S $r.UserName; position = S $r.Position
+    created = D $r.CreateDate; createdFull = $(if ($r.CreateDate -is [DateTime]) { $r.CreateDate.ToString('yyyy-MM-dd HH:mm:ss') } else { '' }); done = D $r.AppCompDate
+    dept = S $r.DraftDiv; keep = S $r.ValidName; security = $secName; recep = [string](& $who $r.RecepList); refer = [string](& $who $r.ReferList); body = S $r.body
+    lines = @($lines.Rows | ForEach-Object { @{ seq = [int]$_.AppSeqNo; name = S $_.userName; position = S $_.Position; date = D $_.UpAppDate; status = S $_.UpAppStatus; reject = S $_.RejAppStatus; rejDate = D $_.RejectDate; gbn = S $_.app_gbn; sign = S $_.sign } }) }
+}
+
+# 도장 그림: 그룹웨어 서버에서 받아 와서 보여 줌 (주소 = $SignBase + 파일 이름). 받은 그림은 메모리에 보관
+$SignBase = ''   # 예: 'https://gw.natureent.com/…/'  — 그룹웨어 화면에서 확인한 뒤 채움. 비어 있으면 '결재확인' 도장으로 대신 그림
+$SignCache = @{}
+function Get-Sign($f) {
+  if ($f -notmatch '^[A-Za-z0-9_.-]{1,60}\.(png|jpg|jpeg|gif|bmp)$') { throw '도장 파일 이름이 이상해요.' }
+  if (-not $SignBase) { return $null }
+  if (-not $SignCache.ContainsKey($f)) {
+    try { $wc = New-Object System.Net.WebClient; $SignCache[$f] = @{ bytes = $wc.DownloadData($SignBase + $f); type = $wc.ResponseHeaders['Content-Type'] } }
+    catch { $SignCache[$f] = $null }
+  }
+  return $SignCache[$f]
 }
 
 # ── 테스트 상신 (그룹웨어 DB가 아니라 이 폴더의 test-data.json 에만 저장) ──
@@ -243,6 +263,9 @@ while ($L.IsListening) {
     if ($path -eq '/' -or $path -eq '/index.html') {
       $bytes = [IO.File]::ReadAllBytes((Join-Path $Root 'index.html')); $res.ContentType = 'text/html; charset=utf-8'
       $res.Headers.Add('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: http: https:; frame-src 'self' about:; object-src 'none'")
+    } elseif ($path -eq '/api/sign') {
+      $img = Get-Sign (S $q['f'])
+      if (-not $img) { $res.StatusCode = 404; $bytes = [byte[]]@() } else { $bytes = $img.bytes; $res.ContentType = $(if ($img.type -like 'image/*') { $img.type } else { 'image/png' }) }
     } else {
       $out = switch ($path) { '/api/me' { Api-Me $q } '/api/docs' { Api-Docs $q } '/api/doc' { Api-Doc $q } '/api/routes' { Api-Routes $q } '/api/name' { Api-Name $q } '/api/inbox' { Api-Inbox $q } '/api/testdoc' { Api-TestDoc $q } default { $res.StatusCode = 404; @{ error = '없는 주소' } } }
       $bytes = $utf8.GetBytes((To-Json $out)); $res.ContentType = 'application/json; charset=utf-8'

@@ -71,6 +71,23 @@
   .ltab { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #f1f3f7; }
   .ltab.on { background: #2f4f80; color: #fff; border-color: #2f4f80; }
   #mLinks iframe.doc { height: 56vh; }
+  #mLinks .box, #mView .box { width: 880px; }
+  /* 그룹웨어 원본 결재문서 머리 부분 */
+  .gw { margin-bottom: 6px; }
+  .gwt { text-align: center; font-size: 26px; font-weight: bold; letter-spacing: 2px; margin: 2px 0 10px; }
+  table.gwh, table.gwl { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .gwh th, .gwh td, .gwl th, .gwl td { border: 1px solid #555; padding: 4px 6px; font-size: 13px; }
+  .gwh th { background: #f0f0f0; width: 90px; font-weight: bold; text-align: center; }
+  .gwl tr.sec th { background: #f0f0f0; font-weight: bold; text-align: center; }
+  .gwl td { padding: 2px 4px; }
+  .gwl td.c { text-align: center; height: 20px; }
+  .gwl td.sm { font-size: 12px; }
+  .gwl td.stamp { height: 46px; text-align: center; vertical-align: middle; }
+  table.gwl, table.gwl + table.gwh { margin-top: -1px; }
+  img.seal { max-height: 40px; max-width: 70px; vertical-align: middle; }
+  .chk { display: inline-block; border: 2px solid #d22; color: #d22; font-weight: bold; font-size: 11px; line-height: 1.15; padding: 2px 4px; border-radius: 3px; }
+  .chk.rej { font-size: 13px; padding: 5px 6px; }
+  .rnd { display: inline-flex; align-items: center; justify-content: center; border: 2px solid #d22; color: #d22; border-radius: 50%; width: 38px; height: 38px; font-size: 10px; font-weight: bold; line-height: 1.1; }
   pre.out { background: #f6f6f6; border: 1px solid #ddd; padding: 8px; white-space: pre-wrap; }
 </style>
 </head>
@@ -146,7 +163,7 @@
   <div class="box">
     <h3><span id="vTitle">문서 보기</span><span class="x" data-close="mView">✕</span></h3>
     <div class="in">
-      <table class="meta" id="vMeta"></table>
+      <div id="vMeta"></div>
       <iframe class="doc" id="vFrame" sandbox=""></iframe>
     </div>
     <div class="foot"><span></span><button data-close="mView">닫기</button></div>
@@ -181,7 +198,7 @@
     <div class="in">
       <div id="lInfo" style="margin-bottom:6px"></div>
       <div class="ltabs" id="lTabs"></div>
-      <table class="meta" id="lMeta"></table>
+      <div id="lMeta"></div>
       <iframe class="doc" id="lFrame" sandbox=""></iframe>
     </div>
     <div class="foot"><span class="msg" id="lMsg"></span><button data-close="mLinks">닫기</button></div>
@@ -269,11 +286,51 @@ $('btnPick').onclick = () => {
 };
 
 // 문서 내용 보기 (본문은 스크립트가 못 돌게 막은 칸에 보여 줌)
-// 문서 머리 표(문서번호·종류·기안자·결재선) + 본문 — 문서 보기와 연결문서 팝업이 같이 씀
+// 그룹웨어 원본 결재문서 화면 그대로: 양식 제목 → 문서번호·기안일자·기안부서·기안자·보존기간·보안등급
+//   → 결재라인(직위·도장·결재일·이름) → 협조라인 → 수신/참조 → 제목 → 본문. 문서 보기와 연결문서 팝업이 같이 씀
+const COLS = 6;   // 그룹웨어처럼 한 줄에 6칸
+function seal(l) {
+  if (l.reject === '1') return '<span class="chk rej">반&nbsp;려</span>';
+  if (l.status !== '1') return '';
+  // 그룹웨어와 같게: 도장을 등록한 사람은 이름 도장, 등록 안 한 사람은 '결재확인'. 기안자는 둥근 도장
+  // (도장 그림 파일을 받을 수 있으면 그 그림, 못 받으면 이름으로 그린 도장)
+  const nm = (l.name || '') + '인', half = Math.ceil(nm.length / 2);
+  const fb = l.gbn === '3' ? `<span class="rnd">${esc(l.name)}</span>`
+    : l.sign ? `<span class="chk">${esc(nm.slice(0, half))}<br>${esc(nm.slice(half))}</span>`
+    : '<span class="chk">결재<br>확인</span>';
+  return l.sign ? `<img class="seal" src="/api/sign?f=${encodeURIComponent(l.sign)}" alt="" data-fb="${esc(fb)}">` : fb;
+}
+const ymdDot = s => (s || '').slice(0, 10).replace(/-/g, '.');
+function lineTable(title, people) {
+  const n = Math.max(COLS, Math.ceil(people.length / COLS) * COLS), cells = [];
+  for (let i = 0; i < n; i++) cells.push(people[i] || null);
+  let rows = '';
+  for (let g = 0; g < n; g += COLS) {
+    const part = cells.slice(g, g + COLS);
+    rows += `<tr>${part.map(p => `<td class="c">${p ? esc(p.position) : ''}</td>`).join('')}</tr>
+      <tr>${part.map(p => `<td class="stamp">${p ? seal(p) : ''}</td>`).join('')}</tr>
+      <tr>${part.map(p => `<td class="c sm">${p ? ymdDot(p.reject === '1' ? p.rejDate : p.date) : ''}</td>`).join('')}</tr>
+      <tr>${part.map(p => `<td class="c">${p ? esc(p.name) : ''}</td>`).join('')}</tr>`;
+  }
+  return `<tr class="sec"><th colspan="${COLS}">${title}</th></tr>${rows}`;
+}
 function renderDoc(d, metaEl, frameEl) {
-  metaEl.innerHTML = `<tr><th>문서번호</th><td>${esc(d.no)}</td><th>종류</th><td>${esc(d.type)}</td></tr>
-    <tr><th>기안자</th><td>${esc(d.drafter)} ${esc(d.position)}</td><th>기안일 / 완료일</th><td>${esc(d.created)} / ${esc(d.done)}</td></tr>
-    <tr><th>결재선</th><td colspan="3">${d.lines.map(l => `${esc(l.name)}${l.position ? ' ' + esc(l.position) : ''}${l.date ? ' <span style="color:#888">(' + esc(l.date.slice(5)) + ')</span>' : ''}`).join(' → ') || '-'}</td></tr>`;
+  const appr = d.lines.filter(l => l.gbn === '3' || l.gbn === '1');
+  const coop = d.lines.filter(l => l.gbn !== '3' && l.gbn !== '1');
+  const rc = [d.recep && '수신: ' + esc(d.recep), d.refer && '참조: ' + esc(d.refer)].filter(Boolean).join(' &nbsp; ');
+  metaEl.innerHTML = `<div class="gw">
+    <div class="gwt">${esc(d.type || '결재문서')}</div>
+    <table class="gwh">
+      <tr><th>문서번호</th><td>${esc(d.no)}</td><th>기안일자</th><td>${esc(d.createdFull)}</td><th>기안부서</th><td>${esc(d.dept)}</td></tr>
+      <tr><th>기 안 자</th><td>${esc(d.drafter)}</td><th>보존기간</th><td>${esc(d.keep)}</td><th>보안등급</th><td>${esc(d.security)}</td></tr>
+    </table>
+    <table class="gwl">${lineTable('결재라인', appr)}${lineTable('협조라인', coop)}</table>
+    <table class="gwh">
+      <tr><th>수신/참조</th><td>${rc}</td></tr>
+      <tr><th>제&nbsp;&nbsp;&nbsp;목</th><td>${esc(d.title)}</td></tr>
+    </table></div>`;
+  // 도장 그림을 못 받으면 '결재확인' 도장으로 대신
+  metaEl.querySelectorAll('img.seal').forEach(img => { img.onerror = () => { img.outerHTML = img.dataset.fb; }; });
   frameEl.srcdoc = d.body || '<p style="color:#888">본문이 없어요.</p>';
 }
 async function viewDoc(id, via) {
