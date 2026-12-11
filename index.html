@@ -67,6 +67,10 @@
   .meta th { background: #eef2f8; font-weight: normal; width: 80px; }
   iframe.doc { width: 100%; height: 60vh; border: 1px solid #c3cddb; background: #fff; }
   #mView { z-index: 20; }
+  .ltabs { display: flex; gap: 3px; flex-wrap: wrap; margin-bottom: 6px; }
+  .ltab { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #f1f3f7; }
+  .ltab.on { background: #2f4f80; color: #fff; border-color: #2f4f80; }
+  #mLinks iframe.doc { height: 56vh; }
   pre.out { background: #f6f6f6; border: 1px solid #ddd; padding: 8px; white-space: pre-wrap; }
 </style>
 </head>
@@ -170,12 +174,17 @@
   </div>
 </div>
 
-<!-- 결재자가 문서를 열면 자동으로 뜨는 연결문서 팝업 -->
+<!-- 문서를 누르면 뜨는 연결문서 팝업: 결재문서 보기와 같은 모양 (여러 건이면 위 탭으로 바꿔 봄) -->
 <div class="modal" id="mLinks">
-  <div class="box" style="width:700px">
-    <h3><span>📎 이 문서에 연결된 결재문서</span><span class="x" data-close="mLinks">✕</span></h3>
-    <div class="in" id="lOut"></div>
-    <div class="foot"><span style="color:#666">제목을 누르면 내용을 볼 수 있어요.</span><button data-close="mLinks">확인</button></div>
+  <div class="box">
+    <h3><span id="lTitle">📎 연결된 결재문서</span><span class="x" data-close="mLinks">✕</span></h3>
+    <div class="in">
+      <div id="lInfo" style="margin-bottom:6px"></div>
+      <div class="ltabs" id="lTabs"></div>
+      <table class="meta" id="lMeta"></table>
+      <iframe class="doc" id="lFrame" sandbox=""></iframe>
+    </div>
+    <div class="foot"><span class="msg" id="lMsg"></span><button data-close="mLinks">닫기</button></div>
   </div>
 </div>
 
@@ -260,18 +269,40 @@ $('btnPick').onclick = () => {
 };
 
 // 문서 내용 보기 (본문은 스크립트가 못 돌게 막은 칸에 보여 줌)
+// 문서 머리 표(문서번호·종류·기안자·결재선) + 본문 — 문서 보기와 연결문서 팝업이 같이 씀
+function renderDoc(d, metaEl, frameEl) {
+  metaEl.innerHTML = `<tr><th>문서번호</th><td>${esc(d.no)}</td><th>종류</th><td>${esc(d.type)}</td></tr>
+    <tr><th>기안자</th><td>${esc(d.drafter)} ${esc(d.position)}</td><th>기안일 / 완료일</th><td>${esc(d.created)} / ${esc(d.done)}</td></tr>
+    <tr><th>결재선</th><td colspan="3">${d.lines.map(l => `${esc(l.name)}${l.position ? ' ' + esc(l.position) : ''}${l.date ? ' <span style="color:#888">(' + esc(l.date.slice(5)) + ')</span>' : ''}`).join(' → ') || '-'}</td></tr>`;
+  frameEl.srcdoc = d.body || '<p style="color:#888">본문이 없어요.</p>';
+}
 async function viewDoc(id, via) {
   try {
     const d = await api('/api/doc', { id, via });
     $('vTitle').textContent = '문서 보기 — ' + d.title;
-    const st = { '1': '결재', '2': '반려', '': '' };
-    $('vMeta').innerHTML = `<tr><th>문서번호</th><td>${esc(d.no)}</td><th>종류</th><td>${esc(d.type)}</td></tr>
-      <tr><th>기안자</th><td>${esc(d.drafter)} ${esc(d.position)}</td><th>기안일 / 완료일</th><td>${esc(d.created)} / ${esc(d.done)}</td></tr>
-      <tr><th>결재선</th><td colspan="3">${d.lines.map(l => `${esc(l.name)}${l.position ? ' ' + esc(l.position) : ''}${l.date ? ' <span style="color:#888">(' + esc(l.date.slice(5)) + ')</span>' : ''}`).join(' → ') || '-'}</td></tr>`;
-    $('vFrame').srcdoc = d.body || '<p style="color:#888">본문이 없어요.</p>';
+    renderDoc(d, $('vMeta'), $('vFrame'));
     $('mView').classList.add('show');
   } catch (err) { alert(err.message); }
 }
+
+// 연결문서 팝업: 결재문서 보기와 같은 화면. 여러 건이면 위 탭으로 바꿔 봄
+let lDoc = null;
+function showLinks(t) {
+  lDoc = t;
+  $('lInfo').innerHTML = `<b>${esc(t.drafterName)}</b> 님이 이 문서에 결재문서 <b>${t.links.length}건</b>을 연결했어요.`;
+  $('lTabs').innerHTML = t.links.map((x, i) => `<button class="ltab" data-li="${i}" title="${esc(x.title)}">${i + 1}. ${esc(x.title)}</button>`).join('');
+  $('lTabs').style.display = t.links.length > 1 ? '' : 'none';
+  $('mLinks').classList.add('show');
+  openLinked(0);
+}
+async function openLinked(i) {
+  const x = lDoc.links[i]; $('lMsg').textContent = '불러오는 중...';
+  $('lTabs').querySelectorAll('.ltab').forEach(b => b.classList.toggle('on', +b.dataset.li === i));
+  $('lTitle').textContent = '📎 연결된 결재문서 — ' + x.title;
+  try { renderDoc(await api('/api/doc', { id: x.id, via: lDoc.id }), $('lMeta'), $('lFrame')); $('lMsg').textContent = ''; }
+  catch (err) { $('lMeta').innerHTML = ''; $('lFrame').srcdoc = ''; $('lMsg').textContent = err.message; }
+}
+$('lTabs').onclick = e => { const b = e.target.closest('[data-li]'); if (b) openLinked(+b.dataset.li); };
 
 // 결재선 (내 결재라인 불러오기 또는 사번 직접 넣기)
 let routes = [], apprPeople = [];
@@ -291,7 +322,7 @@ async function showAppr() {
 const linkTable = (list, via) => '<table class="grid"><thead><tr><th style="width:30px">#</th><th style="width:150px">문서번호</th><th>제목 (누르면 내용 보기)</th><th style="width:70px">기안자</th><th style="width:90px">완료일</th></tr></thead><tbody>'
   + list.map((x, i) => `<tr><td class="ctr">${i + 1}</td><td class="ctr">${esc(x.no)}</td><td><a class="doclink" data-view="${esc(x.id)}"${via ? ` data-via="${esc(via)}"` : ''}>${esc(x.title)}</a></td><td class="ctr">${esc(x.drafter)}</td><td class="ctr">${esc((x.done || '').slice(0, 10))}</td></tr>`).join('')
   + '</tbody></table>';
-document.addEventListener('click', e => { const a = e.target.closest('#lOut [data-view], #tLinks [data-view]'); if (a) viewDoc(a.dataset.view, a.dataset.via); });
+document.addEventListener('click', e => { const a = e.target.closest('#tLinks [data-view]'); if (a) viewDoc(a.dataset.view, a.dataset.via); });
 
 // 상신: 팝업 없이 바로 올림 (테스트 파일에만 저장). 연결문서 팝업은 문서를 열 때만 뜸
 const say = (html, bad) => { $('submitMsg').innerHTML = `<span style="color:${bad ? '#c0392b' : '#1e4f9c'}">${html}</span>`; };
@@ -334,7 +365,7 @@ async function openTest(id) {
       <tr><th>결재선</th><td colspan="3">${t.approvers.map(p => esc(p.name)).join(' → ')}</td></tr>`;
     $('tLinks').innerHTML = t.links.length ? `<p style="margin:10px 0 6px"><b>연결문서 ${t.links.length}건</b></p>` + linkTable(t.links, t.id) : '<p>연결문서 없음</p>';
     $('mTest').classList.add('show');
-    if (t.links.length) { $('lOut').innerHTML = `<p style="margin:0 0 8px"><b>${esc(t.drafterName)}</b> 님이 이 문서에 결재문서 <b>${t.links.length}건</b>을 연결했어요.</p>` + linkTable(t.links, t.id); $('mLinks').classList.add('show'); }
+    if (t.links.length) showLinks(t);
   } catch (err) { alert(err.message); }
 }
 
