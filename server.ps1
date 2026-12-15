@@ -128,12 +128,15 @@ function Api-Doc($q) {
   $lines = Db-Rows "SELECT b.AppSeqNo, b.userName, b.Position, b.UpAppDate, b.UpAppStatus, b.RejAppStatus, b.RejectDate, b.app_gbn, ISNULL(s.SignFileName,'') sign FROM GBA02M00 b LEFT JOIN GBD03M00 s ON s.UserId=b.UserId WHERE b.DocId=@id ORDER BY b.AppSeqNo" @{ '@id' = [decimal]$id }
   # 수신/참조: 'U:사번:이름,G:부서코드:부서이름' → 이름만
   $who = { param($v) @((S $v) -split ',' | ForEach-Object { $x = $_.Split(':'); if ($x.Count -ge 3) { $x[2].Trim() } } | Where-Object { $_ }) -join ', ' }
+  # 첨부파일: GZZ06M00 (ParentRscType 'A' = 결재문서, ParentRscId = DocId). 파일 자체는 그룹웨어 서버에 있어서 이름·크기만 보여 줌
+  $files = Db-Rows "SELECT SeqNo, FileName, FileSize FROM GZZ06M00 WHERE ParentRscType='A' AND ParentRscId=@id ORDER BY SeqNo" @{ '@id' = [decimal]$id }
   $sec = S $r.SecurityLevel; $secName = $(if ($sec -eq 'Z' -or -not $sec) { '일반' } else { $sec })
   Log "문서 보기: $uid → $id"
   return @{ id = $id; title = S $r.Title; no = S $r.Doc_num_gbn2; type = [string](Form-Name $r.FormId); drafter = S $r.UserName; position = S $r.Position
     created = D $r.CreateDate; createdFull = $(if ($r.CreateDate -is [DateTime]) { $r.CreateDate.ToString('yyyy-MM-dd HH:mm:ss') } else { '' }); done = D $r.AppCompDate
     dept = S $r.DraftDiv; keep = S $r.ValidName; security = $secName; recep = [string](& $who $r.RecepList); refer = [string](& $who $r.ReferList); body = S $r.body
-    lines = @($lines.Rows | ForEach-Object { @{ seq = [int]$_.AppSeqNo; name = S $_.userName; position = S $_.Position; date = D $_.UpAppDate; status = S $_.UpAppStatus; reject = S $_.RejAppStatus; rejDate = D $_.RejectDate; gbn = S $_.app_gbn; sign = S $_.sign } }) }
+    lines = @($lines.Rows | ForEach-Object { @{ seq = [int]$_.AppSeqNo; name = S $_.userName; position = S $_.Position; date = D $_.UpAppDate; status = S $_.UpAppStatus; reject = S $_.RejAppStatus; rejDate = D $_.RejectDate; gbn = S $_.app_gbn; sign = S $_.sign } })
+    files = @($files.Rows | ForEach-Object { @{ seq = [int]$_.SeqNo; name = S $_.FileName; size = $(if ($_.FileSize -is [DBNull]) { 0 } else { [double]$_.FileSize }) } }) }
 }
 
 # 도장 그림: 그룹웨어 서버에서 받아 와서 보여 줌 (주소 = $SignBase + 파일 이름). 받은 그림은 메모리에 보관

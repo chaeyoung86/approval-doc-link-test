@@ -27,6 +27,7 @@
   .tatt .no { color: #666; white-space: nowrap; }
   .tatt .who { margin-left: auto; color: #666; white-space: nowrap; font-size: 12px; }
   #mLinks { z-index: 15; }
+  .tatt .tag.fl { background: #5d7a3a; }
   .tag.ref, .tatt .tag.rf { background: #e67e22; color: #fff; border-color: #e67e22; margin-right: 4px; }
   .editor .body .logo { font-weight: bold; color: #1d3a6e; font-size: 16px; margin-top: 40px; }
   .tabs { display: flex; background: #eef1f6; border-top: 1px solid #b8c4d6; }
@@ -178,6 +179,7 @@
     <div class="in">
       <div id="vMeta"></div>
       <iframe class="doc" id="vFrame" sandbox=""></iframe>
+      <div id="vFiles"></div>
     </div>
     <div class="foot"><span></span><button data-close="mView">닫기</button></div>
   </div>
@@ -213,6 +215,7 @@
       <div class="ltabs" id="lTabs"></div>
       <div id="lMeta"></div>
       <iframe class="doc" id="lFrame" sandbox=""></iframe>
+      <div id="lFiles"></div>
     </div>
     <div class="foot"><span class="msg" id="lMsg"></span><button data-close="mLinks">닫기</button></div>
   </div>
@@ -336,7 +339,7 @@ function lineTable(title, people) {
   }
   return `<tr class="sec"><th colspan="${COLS}">${title}</th></tr>${rows}`;
 }
-function renderDoc(d, metaEl, frameEl) {
+function renderDoc(d, metaEl, frameEl, filesEl) {
   const appr = d.lines.filter(l => l.gbn === '3' || l.gbn === '1');
   const coop = d.lines.filter(l => l.gbn !== '3' && l.gbn !== '1');
   const rc = [d.recep && '수신: ' + esc(d.recep), d.refer && '참조: ' + esc(d.refer)].filter(Boolean).join(' &nbsp; ');
@@ -354,12 +357,25 @@ function renderDoc(d, metaEl, frameEl) {
   // 도장 그림을 못 받으면 '결재확인' 도장으로 대신
   metaEl.querySelectorAll('img.seal').forEach(img => { img.onerror = () => { img.outerHTML = img.dataset.fb; }; });
   if (frameEl) frameEl.srcdoc = d.body || '<p style="color:#888">본문이 없어요.</p>';
+  if (filesEl) filesEl.innerHTML = attBox(d.files || [], []);
+}
+// 문서 맨 아래 첨부파일 칸 (그룹웨어 결재문서 화면처럼): 첨부된 파일 + 연결된 결재문서
+const fsize = n => !n ? '' : n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+function attBox(files, links) {
+  const total = files.reduce((s, f) => s + (f.size || 0), 0);
+  const head = (files.length || !links.length ? `첨부파일 ${files.length}개${total ? ' (' + fsize(total) + ')' : ''}` : '첨부')
+    + (links.length ? ` · 연결 결재문서 ${links.length}건` : '');
+  const fr = files.map(f => `<div class="row" title="파일 내려받기는 그룹웨어에서 할 수 있어요"><span class="tag fl">파일</span><span>${esc(f.name)}</span><span class="who">${fsize(f.size)}</span></div>`);
+  const lr = links.map((x, i) => `<div class="row"><span class="tag">결재문서</span>${x.ref ? '<span class="tag rf">참조</span>' : ''}<span class="no">${esc(x.no)}</span>`
+    + `<a class="doclink" data-li="${i}">${esc(x.title)}</a><span class="who">${esc(x.drafter)} · 완료 ${esc((x.done || '').slice(0, 10))}</span></div>`);
+  const rows = fr.concat(lr);
+  return `<div class="tatt"><div class="hd">${head}</div>${rows.length ? rows.join('') : '<div class="row" style="color:#888">첨부 없음</div>'}</div>`;
 }
 async function viewDoc(id, via) {
   try {
     const d = await api('/api/doc', { id, via });
     $('vTitle').textContent = '문서 보기 — ' + d.title;
-    renderDoc(d, $('vMeta'), $('vFrame'));
+    renderDoc(d, $('vMeta'), $('vFrame'), $('vFiles'));
     $('mView').classList.add('show');
   } catch (err) { alert(err.message); }
 }
@@ -378,8 +394,8 @@ async function openLinked(i) {
   const x = lDoc.links[i]; $('lMsg').textContent = '불러오는 중...';
   $('lTabs').querySelectorAll('.ltab').forEach(b => b.classList.toggle('on', +b.dataset.li === i));
   $('lTitle').textContent = '📎 연결된 결재문서 — ' + x.title;
-  try { renderDoc(await api('/api/doc', { id: x.id, via: lDoc.id }), $('lMeta'), $('lFrame')); $('lMsg').textContent = ''; }
-  catch (err) { $('lMeta').innerHTML = ''; $('lFrame').srcdoc = ''; $('lMsg').textContent = err.message; }
+  try { renderDoc(await api('/api/doc', { id: x.id, via: lDoc.id }), $('lMeta'), $('lFrame'), $('lFiles')); $('lMsg').textContent = ''; }
+  catch (err) { $('lMeta').innerHTML = ''; $('lFrame').srcdoc = ''; $('lFiles').innerHTML = ''; $('lMsg').textContent = err.message; }
 }
 $('lTabs').onclick = e => { const b = e.target.closest('[data-li]'); if (b) openLinked(+b.dataset.li); };
 
@@ -447,10 +463,7 @@ async function openTest(id) {
         .concat(t.approvers.map(p => ({ gbn: '1', status: '0', name: p.name, position: p.position || '', date: '', sign: p.sign || '' }))) };
     renderDoc(d, $('tMeta'), null);
     $('tBody').textContent = t.body || '(본문 없음)';
-    $('tLinks').innerHTML = `<div class="tatt"><div class="hd">첨부 · 연결 결재문서 ${t.links.length}건</div>`
-      + (t.links.length ? t.links.map((x, i) => `<div class="row"><span class="tag">결재문서</span>${x.ref ? '<span class="tag rf">참조</span>' : ''}<span class="no">${esc(x.no)}</span>`
-          + `<a class="doclink" data-li="${i}">${esc(x.title)}</a><span class="who">${esc(x.drafter)} · 완료 ${esc((x.done || '').slice(0, 10))}</span></div>`).join('')
-        : '<div class="row" style="color:#888">연결문서 없음</div>') + '</div>';
+    $('tLinks').innerHTML = attBox([], t.links);
     $('mTest').classList.add('show');
   } catch (err) { alert(err.message); }
 }
