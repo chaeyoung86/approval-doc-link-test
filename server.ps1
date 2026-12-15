@@ -211,13 +211,15 @@ function Api-Submit($body) {
   $text = [string]$b['body']; if ($text.Length -gt 5000) { $text = $text.Substring(0, 5000) }
   $me = Info-Of $uid
   $ids = @($b['links'] | ForEach-Object { [string]$_ } | Select-Object -Unique)
+  # [참조설정]으로 '참조' 표시한 연결문서 번호
+  $refs = @($b['refs'] | ForEach-Object { [string]$_ })
   if ($ids.Count -gt 20) { throw '연결문서는 20건까지예요.' }
   # 중요: 상신하는 사람이 원래 볼 수 있는 문서만 연결 가능 (아무 번호나 넣어 남의 문서를 퍼뜨리는 것 막기)
   $links = @(foreach ($id in $ids) {
     if ($id -notmatch '^\d{1,18}$') { throw '문서 번호 모양이 아니에요.' }
     $r = Db-Rows "SELECT a.Title, a.Doc_num_gbn2, a.UserName, a.AppCompDate FROM GBA01M00 a WHERE a.DocId=@id AND $Visible" @{ '@uid' = $uid; '@id' = [decimal]$id }
     if (-not $r.Rows.Count) { throw "연결할 수 없는 문서가 있어요 ($id). 내가 볼 수 있는 결재 완료 문서만 연결돼요." }
-    $x = $r.Rows[0]; @{ id = [string]$id; title = [string](S $x.Title); no = [string](S $x.Doc_num_gbn2); drafter = [string](S $x.UserName); done = [string](D $x.AppCompDate) }
+    $x = $r.Rows[0]; @{ id = [string]$id; title = [string](S $x.Title); no = [string](S $x.Doc_num_gbn2); drafter = [string](S $x.UserName); done = [string](D $x.AppCompDate); ref = [bool]($refs -contains $id) }
   })
   $doc = @{ id = 'T' + (Get-Date -Format 'yyyyMMddHHmmssfff'); title = [string]$title; drafter = [string]$uid; drafterName = [string](Name-Of $uid); approvers = [object[]]$people; links = [object[]]$links; created = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
     body = $text; dept = $me.dept; drafterPosition = $me.position; drafterSign = $me.sign }

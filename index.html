@@ -27,6 +27,7 @@
   .tatt .no { color: #666; white-space: nowrap; }
   .tatt .who { margin-left: auto; color: #666; white-space: nowrap; font-size: 12px; }
   #mLinks { z-index: 15; }
+  .tag.ref, .tatt .tag.rf { background: #e67e22; color: #fff; border-color: #e67e22; margin-right: 4px; }
   .editor .body .logo { font-weight: bold; color: #1d3a6e; font-size: 16px; margin-top: 40px; }
   .tabs { display: flex; background: #eef1f6; border-top: 1px solid #b8c4d6; }
   .tabs span { padding: 3px 22px; border-right: 1px solid #c7cfdc; color: #444; }
@@ -135,6 +136,7 @@
       <button id="btnFile">파일추가</button>
       <button id="btnDel">항목제거</button>
       <button id="btnDelAll">전체 항목제거</button>
+      <button id="btnRef" class="new" title="체크한 연결문서를 '참조' 문서로 표시 / 다시 누르면 해제">참조설정</button>
       <button id="btnLink" class="new">결재문서 연결</button>
       <input type="file" id="fileIn" multiple style="display:none">
     </div>
@@ -238,7 +240,7 @@ function draw() {
     L.innerHTML = '<div class="empty">이곳을 <em>더블클릭</em> 또는 <em>파일을 드래그</em> 하세요.<br><br>결재가 끝난 문서는 아래 <b>[결재문서 연결]</b> 버튼으로 붙여요.</div>';
   } else {
     L.innerHTML = '<table>' + items.map((it, i) => it.kind === 'doc'
-      ? `<tr><td class="c"><input type="checkbox" data-i="${i}"></td><td><span class="tag doc">결재문서</span><a class="doclink" data-view="${esc(it.id)}">${esc(it.title)}</a> <span style="color:#888">(${esc(it.drafter)}, ${esc(it.done.slice(0, 10))} 완료)</span></td><td class="s">${esc(it.no)}</td></tr>`
+      ? `<tr><td class="c"><input type="checkbox" data-i="${i}"></td><td><span class="tag doc">결재문서</span>${it.ref ? '<span class="tag ref">참조</span>' : ''}<a class="doclink" data-view="${esc(it.id)}">${esc(it.title)}</a> <span style="color:#888">(${esc(it.drafter)}, ${esc(it.done.slice(0, 10))} 완료)</span></td><td class="s">${esc(it.no)}</td></tr>`
       : `<tr><td class="c"><input type="checkbox" data-i="${i}"></td><td><span class="tag file">파일</span>${esc(it.name)}</td><td class="s">${kb(it.size)}</td></tr>`).join('') + '</table>';
   }
   const f = items.filter(x => x.kind === 'file'), d = items.filter(x => x.kind === 'doc');
@@ -258,6 +260,15 @@ $('btnDel').onclick = () => {
   del.sort((a, b) => b - a).forEach(i => items.splice(i, 1)); draw();
 };
 $('btnDelAll').onclick = () => { if (items.length && confirm('전체 항목을 지울까요?')) { items.length = 0; draw(); } };
+// 참조설정: 체크한 연결문서를 '참조' 문서로 표시. 체크한 것이 이미 모두 참조면 해제 (켜기/끄기)
+$('btnRef').onclick = () => {
+  const sel = [...$('list').querySelectorAll('input[data-i]:checked')].map(c => items[+c.dataset.i]);
+  const docs = sel.filter(x => x && x.kind === 'doc');
+  if (!docs.length) return alert(sel.length ? '참조설정은 연결한 결재문서에 할 수 있어요.' : '참조로 표시할 연결문서를 체크하세요.');
+  const on = !docs.every(x => x.ref);
+  docs.forEach(x => { x.ref = on; });
+  draw();
+};
 $('chkAll').onchange = e => $('list').querySelectorAll('input[data-i]').forEach(c => c.checked = e.target.checked);
 $('list').onclick = e => { const a = e.target.closest('[data-view]'); if (a) viewDoc(a.dataset.view); };
 
@@ -358,7 +369,7 @@ let lDoc = null;
 function showLinks(t, start) {
   lDoc = t;
   $('lInfo').innerHTML = `<b>${esc(t.drafterName)}</b> 님이 이 문서에 결재문서 <b>${t.links.length}건</b>을 연결했어요.`;
-  $('lTabs').innerHTML = t.links.map((x, i) => `<button class="ltab" data-li="${i}" title="${esc(x.title)}">${i + 1}. ${esc(x.title)}</button>`).join('');
+  $('lTabs').innerHTML = t.links.map((x, i) => `<button class="ltab" data-li="${i}" title="${esc(x.title)}">${i + 1}. ${x.ref ? '[참조] ' : ''}${esc(x.title)}</button>`).join('');
   $('lTabs').style.display = t.links.length > 1 ? '' : 'none';
   $('mLinks').classList.add('show');
   openLinked(start || 0);
@@ -401,7 +412,7 @@ $('btnSubmit').onclick = async () => {
   say('올리는 중...');
   try {
     const r = await fetch('/api/submit', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Test': '1' },
-      body: JSON.stringify({ uid, title: $('title').value, body: $('docBody').value, approvers: apprPeople.map(p => p.id), links: items.filter(x => x.kind === 'doc').map(x => x.id) }) });
+      body: JSON.stringify({ uid, title: $('title').value, body: $('docBody').value, approvers: apprPeople.map(p => p.id), links: items.filter(x => x.kind === 'doc').map(x => x.id), refs: items.filter(x => x.kind === 'doc' && x.ref).map(x => x.id) }) });
     const j = await r.json(); if (j.error) throw new Error(j.error);
     items.length = 0; draw(); $('docBody').value = '';
     say(`<b>상신했어요 (테스트).</b> 연결문서 ${j.doc.links.length}건 · 결재자 입장에서 보려면 위 사번을 <b>${esc(j.doc.approvers[0].id)}</b>(${esc(j.doc.approvers[0].name)})로 바꾸고 [적용] → [내 테스트 문서함] → 문서 제목 클릭`);
@@ -437,7 +448,7 @@ async function openTest(id) {
     renderDoc(d, $('tMeta'), null);
     $('tBody').textContent = t.body || '(본문 없음)';
     $('tLinks').innerHTML = `<div class="tatt"><div class="hd">첨부 · 연결 결재문서 ${t.links.length}건</div>`
-      + (t.links.length ? t.links.map((x, i) => `<div class="row"><span class="tag">결재문서</span><span class="no">${esc(x.no)}</span>`
+      + (t.links.length ? t.links.map((x, i) => `<div class="row"><span class="tag">결재문서</span>${x.ref ? '<span class="tag rf">참조</span>' : ''}<span class="no">${esc(x.no)}</span>`
           + `<a class="doclink" data-li="${i}">${esc(x.title)}</a><span class="who">${esc(x.drafter)} · 완료 ${esc((x.done || '').slice(0, 10))}</span></div>`).join('')
         : '<div class="row" style="color:#888">연결문서 없음</div>') + '</div>';
     $('mTest').classList.add('show');
